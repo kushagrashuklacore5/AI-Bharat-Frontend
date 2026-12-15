@@ -52,7 +52,8 @@ export function toBlock(raw: unknown, id: string, sources: SourceRef[]): Block |
   if (type === 'tip') text = text.replace(/^(remember|yaad rakho|याद रखें)\s*[:：-]\s*/i, '')
   const items = Array.isArray(r.items) ? r.items.map((x) => plainMath(clip(x, 240))).filter(Boolean).slice(0, 8) : undefined
   const b: Block = { id, type, text, label: 'ai', cites: [] }
-  if (type === 'definition') { b.term = clip(r.term, 80); if (!b.term) return null }
+  // models often omit the term: keep the explanation as plain text rather than losing the whole answer
+  if (type === 'definition') { b.term = clip(r.term, 80); if (!b.term) { delete b.term; b.type = 'text' } }
   if (items?.length) b.items = items
   if (type === 'figure') {
     const query = clip(r.query, 80)

@@ -16,7 +16,9 @@ test('blocks: source labels need a retrieved citation AND shared vocabulary; oth
   assert.equal(toBlock({ type: 'text', text: 'Net force equals mass times acceleration.', label: 'source', cites: ['p99'] }, 'b3', src)!.label, 'ai', 'a citation not retrieved for this request')
   assert.equal(toBlock({ type: 'excerpt', text: 'Totally unrelated quote about cooking rice.', cites: ['p3'] }, 'b4', src), null, 'an ungrounded excerpt is dropped')
   assert.equal(toBlock({ type: 'html', text: '<script>' }, 'b5', src), null)
-  assert.equal(toBlock({ type: 'definition', text: 'no term' }, 'b6', src), null)
+  // a definition without its term keeps the explanation as plain text (a raised-hand answer was lost to this)
+  const noTerm = toBlock({ type: 'definition', text: 'no term' }, 'b6', src)
+  assert.equal(noTerm?.type, 'text'); assert.equal(noTerm?.text, 'no term'); assert.equal(noTerm?.term, undefined)
   assert.ok(toBlock({ type: 'text', text: 'x'.repeat(5000) }, 'b7', src)!.text.length <= 700, 'about 5-7 lines at most')
 })
 
