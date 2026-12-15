@@ -11,7 +11,7 @@ import { configureLogging, createOtlpExporter, logger, otlpOptionsFromEnv, type 
 import { createDatabase, type Database } from '@platform/tenancy-db'
 import { createSystemDatabase } from '@platform/tenancy-db/system'
 import { createMailTransport, loadMailConfig } from '@platform/identity'
-import { keyManagerFromConfig, verifyKeyManager } from '@platform/ai-gateway'
+import { keyManagerFromConfig, summarizeCoverage, verifyKeyManager } from '@platform/ai-gateway'
 import { clamdScanner, devNoopScanner, localObjectStore, type ObjectStore, type Scanner } from '@platform/documents'
 import { createMathClient } from '@platform/math-client'
 import { createApp } from './app.ts'
@@ -73,10 +73,28 @@ const app = createApp({
   checkpointer,
 })
 const server = http.createServer((req, res) => void app.handler(req, res))
-server.listen(config.httpPort, () => logger.info('api listening', {
-  port: config.httpPort, env: config.env, modules: MODULES.map((m) => m.id), keyManager: keyManager.id, mail: mailConfig.kind,
-  documents: documents ? documents.scanner.id : 'disabled', telemetry: !!exporter,
-}))
+server.listen(config.httpPort, () => {
+  logger.info('api listening', {
+    port: config.httpPort, env: config.env, modules: MODULES.map((m) => m.id), keyManager: keyManager.id, mail: mailConfig.kind,
+    documents: documents ? documents.scanner.id : 'disabled', telemetry: !!exporter,
+  })
+  void reportAiCoverage()
+})
+
+/** A feature without an AI route fails only when a student uses it, so say so loudly at startup (never blocks the API). */
+async function reportAiCoverage() {
+  try {
+    const tenants = (await system.query<{ id: string; slug: string }>('select id, slug from platform.tenants order by slug')).rows
+    for (const t of tenants) {
+      for (const c of summarizeCoverage(await app.gateway.coverage(t.id))) {
+        if (c.ok) continue
+        const detail = { tenant: t.slug, env: config.env, category: c.category, feature: c.feature, why: c.missing[0]?.why, fix: 'node tooling/setup-ai.ts (see DEPLOYMENT.md)' }
+        if (c.required) logger.error('AI feature not configured: students will see it fail', detail)
+        else logger.warn('optional AI feature not configured', detail)
+      }
+    }
+  } catch (e) { logger.warn('AI coverage check failed', { error: (e as Error).message }) }
+}
 
 let stopping = false
 async function stop(signal: string) {

@@ -7,7 +7,7 @@ import { Board } from './Board.tsx'
 import { stepAt, type CharacterState } from './choreography.ts'
 import { RigDriver } from './driver.ts'
 import { LivePlayer, type Segment, type Status, type VoiceKind } from './player.ts'
-import { MAX_RECORD_MS, MicError, MicRecorder } from './recorder.ts'
+import { MAX_RECORD_MS, MicError, MicRecorder, micFailure } from './recorder.ts'
 import type { RigHandle } from './VidyaRig.tsx'
 import { Vidya2D } from './cutout/Vidya2D.tsx'
 
@@ -195,7 +195,7 @@ export function LiveClassroom({ startLanguage, bookId, courseId, sectionId, star
       else { setDraft((d) => `${d ? `${d} ` : ''}${t.text.trim()}`.slice(0, 1500)); setError(null); window.setTimeout(() => document.getElementById('td-live-input')?.focus(), 40) }
     } catch (x) {
       if (x instanceof DemoError) fail(x)
-      setError(x instanceof MicError ? x.message : x instanceof DemoError && x.code !== 'session_expired' ? 'I could not turn that into text. Please try again, or type your question.' : friendly(x))
+      setError(x instanceof MicError ? x.message : x instanceof DemoError && x.code !== 'session_expired' ? micFailure(x.code) : friendly(x))
     } finally { setMic('off') }
   }
   const toggleMic = async () => {

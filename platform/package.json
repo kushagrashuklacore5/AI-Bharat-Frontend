@@ -9,6 +9,8 @@
     "db:up": "node --env-file-if-exists=../.env tooling/dev-db.ts up",
     "db:down": "node --env-file-if-exists=../.env tooling/dev-db.ts down",
     "migrate": "node --env-file-if-exists=../.env apps/api/src/cli.ts migrate",
+    "ai:setup": "node --env-file-if-exists=../.env tooling/setup-ai.ts",
+    "ai:check": "node --env-file-if-exists=../.env tooling/setup-ai.ts --check",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck -w @platform/app-web --if-present",
     "lint": "node tooling/lint.ts",
     "boundaries": "node tooling/check-boundaries.ts",

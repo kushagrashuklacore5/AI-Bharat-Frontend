@@ -6,32 +6,16 @@
  * Lesson text can come from a student's documents, so the gateway only routes it to a provider whose terms were
  * checked. Pass --terms-verified ONLY after you have confirmed in Sarvam's terms that API data is not used for training.
  */
-import { loadConfig } from '@platform/core'
-import { configureLogging } from '@platform/observability'
-import { createDatabase } from '@platform/tenancy-db'
-import { createSystemDatabase } from '@platform/tenancy-db/system'
-import { ADAPTERS, createGateway, localKeyManager, type Actor } from '@platform/ai-gateway'
-import { buildPlatform } from '@platform/module-runtime'
-import { MODULES } from '../apps/api/src/modules.generated.ts'
+import { openAiAdmin } from './ai-admin.ts'
 
 const MODEL = 'bulbul:v4-flash'
 const apiKey = process.env.SARVAM_API_KEY?.trim()
 if (!apiKey) { console.error('SARVAM_API_KEY is not set in .env'); process.exit(1) }
 const verified = process.argv.includes('--terms-verified')
 
-configureLogging({ level: 'warn' })
-const c = loadConfig()
-const db = createDatabase(c.appDatabaseUrl)
-const system = createSystemDatabase(c.systemDatabaseUrl)
-const owner = (await system.query<{ user_id: string; tenant_id: string }>(
-  `select m.user_id, m.tenant_id from platform.memberships m join platform.users u on u.id = m.user_id join platform.tenants t on t.id = m.tenant_id
-    where t.slug = 'demo-univ' and u.email = 'admin@demo.test' limit 1`)).rows[0]
-if (!owner) { console.error('The demo tenant admin was not found'); process.exit(1) }
-const actor: Actor = { userId: owner.user_id, tenantId: owner.tenant_id, isPlatformAdmin: true, roles: ['tenant_admin'] }
-
-let gw: ReturnType<typeof createGateway>
-const platform = buildPlatform(MODULES, { db, gateway: () => gw, embeddingDimensions: Number(process.env.EMBEDDING_DIMENSIONS ?? 1024), documents: {} as never, retrieval: {} as never })
-gw = createGateway({ system, keyManager: localKeyManager(c.masterKey), environment: c.env, adapters: ADAPTERS, tasks: platform.tasks })
+const { system, gw, actor: opAdmin, slug } = await openAiAdmin()
+if (!opAdmin) { console.error(`No platform admin or tenant admin for "${slug}"`); process.exit(1) }
+const actor = opAdmin
 
 const dataPolicy = { processingLocation: 'IN', selfHosted: false, retentionDays: null, zeroRetention: false, trainsOnData: verified ? false : null, dpaInPlace: false, termsVerified: verified, sourceOfTerms: verified ? 'confirmed by the operator running this script' : undefined }
 const existing = (await gw.admin.listConnections(actor, null)).find((x: { adapter: string }) => x.adapter === 'sarvam') as { id: string } | undefined

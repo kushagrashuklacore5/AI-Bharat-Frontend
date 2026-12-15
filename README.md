@@ -33,6 +33,8 @@ Before `npm run setup`, put `GROQ_API_KEY` in `.env` (setup creates `.env` from 
 | `npm run test:unit` | tests that need no database |
 | `npm run check` | type-check, lint, module boundaries and all tests |
 | `npm run migrate` | apply new database migrations |
+| `npm run ai:check` | show which AI features (teaching, marking, microphone, voice, notes search) have a model; changes nothing |
+| `npm run ai:setup` | set up whatever AI routes are missing (see DEPLOYMENT.md, "AI features") |
 
 Ports: website 5173, Vidya gateway 5510, Tutor API 8081, worker health 8082, maths solver 8091, contact 5501, database 54329.
 

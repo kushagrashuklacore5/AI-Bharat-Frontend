@@ -5,7 +5,7 @@ import { newId } from '@platform/core'
 import { configureLogging } from '@platform/observability'
 import { setupTestDb, type PlatformTestDb } from '@platform/testing'
 import {
-  ADAPTERS, GatewayError, TaskRegistry, aiGatewayMigrations, createGateway, localKeyManager,
+  ADAPTERS, GatewayError, TaskRegistry, aiGatewayMigrations, createGateway, localKeyManager, summarizeCoverage,
   type Actor, type Capabilities, type DataPolicy, type Gateway, type TaskDefinition,
 } from '@platform/ai-gateway'
 import { createFakeAdapter } from '@platform/ai-gateway/testing'
@@ -85,6 +85,21 @@ describe('routing and switching', () => {
   test('no route -> no_eligible_route; unknown task -> unknown_task (never an implicit default)', async () => {
     await assert.rejects(gw.run('hello.extract', { messages: [] }, { tenantId: B }), (e: GatewayError) => e.kind === 'no_eligible_route')
     await assert.rejects(gw.run('nope.task', { messages: [] }, { tenantId: B }), (e: GatewayError) => e.kind === 'unknown_task')
+  })
+
+  test('coverage reports, per task, exactly what a call would find (a missing route is named before a student meets it)', async () => {
+    const cov = new Map((await gw.coverage(B)).map((c) => [c.taskId, c]))
+    assert.equal(cov.get('hello.chat')?.ok, true)
+    assert.equal(cov.get('hello.chat')?.model, 'fake-b/chat-2')
+    assert.equal(cov.get('hello.extract')?.ok, false, 'no route: the call above failed with no_eligible_route')
+    assert.match(cov.get('hello.extract')!.why!, /no route for category:extraction in environment test/)
+    // tenant A's own route is honoured, as in a real call
+    assert.equal((await gw.coverage(A)).find((c) => c.taskId === 'hello.chat')?.model, 'fake-a/tenant-pref')
+    const summary = summarizeCoverage(await gw.coverage(B))
+    const stt = summary.find((c) => c.category === 'speech_to_text')!
+    assert.equal(stt.required, true, 'speaking a question is a required feature')
+    assert.equal(stt.ok, false, 'a required category with no registered task is never reported as working')
+    assert.equal(summary.find((c) => c.category === 'tutoring')?.ok, true)
   })
 })
 

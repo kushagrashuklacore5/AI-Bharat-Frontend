@@ -26,7 +26,9 @@
     "check": "npm run typecheck && npm run lint -w ekbharat-platform && npm run boundaries -w ekbharat-platform && npm test",
     "preview": "vite preview",
     "server": "node server/server.js",
-    "migrate": "npm run migrate -w ekbharat-platform"
+    "migrate": "npm run migrate -w ekbharat-platform",
+    "ai:setup": "npm run ai:setup -w ekbharat-platform",
+    "ai:check": "npm run ai:check -w ekbharat-platform"
   },
   "dependencies": {
     "@xyflow/react": "^12.12.0",

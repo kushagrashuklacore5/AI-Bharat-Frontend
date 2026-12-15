@@ -14,6 +14,12 @@ export function micProblem(e: unknown): MicProblem {
   if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'no_device'
   return 'failed'
 }
+/** Why a recording could not become text, by the server's error code: "not set up here" is never shown as "try again". */
+export function micFailure(code: string): string {
+  if (code === 'ai_no_eligible_route' || code === 'ai_auth') return 'Speaking a question is not available here yet. Please type your question.'
+  if (code === 'ai_rate_limited' || code === 'ai_overloaded' || code === 'ai_quota_exhausted' || code === 'ai_timeout') return 'Voice is busy right now. Please try again in a moment, or type your question.'
+  return 'I could not turn that into text. Please try again, or type your question.'
+}
 export class MicError extends Error {
   problem: MicProblem
   constructor(problem: MicProblem) { super(MIC_MESSAGE[problem]); this.problem = problem }

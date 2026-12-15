@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { commitsTurn, dragProgress, gestureDir, turnTarget, wheelStep } from '../src/lib/pageTurn.ts'
-import { micProblem, pickMime } from '../src/live/recorder.ts'
+import { micFailure, micProblem, pickMime } from '../src/live/recorder.ts'
 import { actionFor, audienceShare, canEnter, exampleSteps, firstReference, formulaTerms, phaseAt, phasesFor, stateFor, STATE_ACTION, stepAt, type CharacterState } from '../src/live/choreography.ts'
 import { CLIPS, NEUTRAL, normDeg, solveArm, stepPose, targetPose } from '../src/live/pose.ts'
 import { estimateSeconds, LevelFollower, MOUTH, mouthFromAudio, soundsOf, visemeAt, visemeTrack, VoicedClock } from '../src/live/visemes.ts'
@@ -120,6 +120,10 @@ test('voice input explains each microphone failure', () => {
   assert.equal(micProblem({ name: 'NotAllowedError' }), 'denied')
   assert.equal(micProblem({ name: 'NotFoundError' }), 'no_device')
   assert.equal(micProblem(new Error('x')), 'failed')
+  // a server with no speech-to-text model must not tell the student to "try again"
+  assert.match(micFailure('ai_no_eligible_route'), /not available here yet/)
+  assert.match(micFailure('ai_rate_limited'), /busy/)
+  assert.match(micFailure('validation'), /could not turn that into text/)
   assert.equal(pickMime((t) => t === 'audio/mp4'), 'audio/mp4')
   assert.equal(pickMime(() => false), '')
 })

@@ -4,31 +4,17 @@
  *   set -a; . ./.env; set +a; node tooling/setup-gemini-embeddings.ts
  * The key is read from GEMINI_API_KEY, stored encrypted by the gateway and never printed.
  */
-import { loadConfig } from '@platform/core'
-import { configureLogging } from '@platform/observability'
-import { createDatabase } from '@platform/tenancy-db'
-import { createSystemDatabase } from '@platform/tenancy-db/system'
-import { ADAPTERS, createGateway, localKeyManager, type Actor } from '@platform/ai-gateway'
-import { buildPlatform } from '@platform/module-runtime'
 import { EMBED_TASK_ID, embeddingTask, normalize } from '@platform/retrieval'
-import { MODULES } from '../apps/api/src/modules.generated.ts'
+import { openAiAdmin } from './ai-admin.ts'
 
 const MODEL = 'gemini-embedding-001', ADAPTER = 'google-gemini', DIMS = Number(process.env.EMBEDDING_DIMENSIONS ?? 1024)
 const apiKey = process.env.GEMINI_API_KEY?.trim()
 if (!apiKey) { process.stderr.write('GEMINI_API_KEY is not set in .env\n'); process.exit(1) }
 
-configureLogging({ level: 'warn' })
-const c = loadConfig()
-const db = createDatabase(c.appDatabaseUrl)
-const system = createSystemDatabase(c.systemDatabaseUrl)
-const owner = (await system.query<{ user_id: string; tenant_id: string }>(
-  `select m.user_id, m.tenant_id from platform.memberships m join platform.users u on u.id = m.user_id join platform.tenants t on t.id = m.tenant_id
-    where t.slug = 'demo-univ' and u.email = 'admin@demo.test' limit 1`)).rows[0]
-if (!owner) { process.stderr.write('The demo tenant admin was not found\n'); process.exit(1) }
-const actor: Actor = { userId: owner.user_id, tenantId: owner.tenant_id, isPlatformAdmin: true, roles: ['tenant_admin'] }
-let gw: ReturnType<typeof createGateway>
-const platform = buildPlatform(MODULES, { db, gateway: () => gw, embeddingDimensions: DIMS, documents: {} as never, retrieval: {} as never })
-gw = createGateway({ system, keyManager: localKeyManager(c.masterKey), environment: c.env, adapters: ADAPTERS, tasks: platform.tasks })
+const { config: c, system, gw, platform, actor: admin, slug } = await openAiAdmin({ embeddingDimensions: DIMS })
+if (!admin) { process.stderr.write(`No platform admin or tenant admin for "${slug}"\n`); process.exit(1) }
+const actor = admin
+const owner = { user_id: actor.userId ?? undefined }
 if (!platform.tasks.get(EMBED_TASK_ID)) platform.tasks.register(embeddingTask(DIMS))
 
 // Recorded exactly as decided: the operator approved student material for Gemini; the paid tier was not confirmed.
@@ -42,6 +28,8 @@ if (!test.ok) { process.stderr.write(`Gemini rejected the connection: ${test.err
 await gw.admin.approveModel(actor, { adapter: ADAPTER, modelId: MODEL, declared: { operations: ['embed'], embeddingDimensions: [DIMS] } })
 const found = (await system.query<{ id: string }>('select id from platform.ai_deployments where connection_id = $1 and model_id = $2', [connectionId, MODEL])).rows[0]
 const deploymentId = found?.id ?? (await gw.admin.createDeployment(actor, { connectionId, modelId: MODEL })).id
+// production routing trusts only probe-verified capabilities
+if (c.env === 'production') await gw.admin.probeDeployment(actor, deploymentId).catch(() => undefined)
 // one model only: a fallback to a different embedding model would put vectors from two spaces into one index
 await gw.admin.setRoute(actor, { target: 'category:embeddings', candidates: [{ deploymentId }] })
 process.stdout.write('Gemini is now the embedding model.\n')

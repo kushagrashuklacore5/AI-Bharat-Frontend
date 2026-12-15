@@ -53,13 +53,36 @@ $C platform/apps/api/src/cli.ts tenant:enable-module --slug demo-univ --module e
 $C platform/apps/api/src/cli.ts platform-admin --email admin@your-domain
 ```
 
-Add the Vidya learner as a member with the `student` role (`POST /api/members` as the admin), add the Groq connection and routes (`platform/tooling/setup-ai.ts` with `GROQ_API_KEY` set; Zero Data Retention must be on), then issue the gateway's session:
+Add the Vidya learner as a member with the `student` role (`POST /api/members` as the admin), connect the AI providers (below), then issue the gateway's session:
 
 ```bash
 $C platform/apps/api/src/cli.ts session:issue --slug demo-univ --email demo.visitor@your-domain --days 30
 ```
 
 Put the printed token in `TUTOR_SESSION_TOKEN` and restart the gateway (`docker compose ... up -d gateway`). The token is for one student-only account, lasts at most 30 days and is printed once: renew it before it expires. The command also prints how to revoke it.
+
+### AI features
+
+Each AI feature needs a route to a model, stored in the database **per environment**: routes made in development do not apply when `PLATFORM_ENV=production`. `platform/tooling/setup-ai.ts` sets up whatever is missing and never replaces a route that works. The `migrate` service runs it on every deploy.
+
+| Feature | Category | Provider | Needs in `deploy/.env` |
+|---|---|---|---|
+| Teaching, chat, raised-hand answers | `tutoring` | Groq | `GROQ_API_KEY`, `GROQ_ZERO_DATA_RETENTION=confirmed` |
+| Practice and marking | `assessment` | Groq | (same) |
+| Speaking a question (microphone) | `speech_to_text` | Groq Whisper | (same) |
+| Vidya's natural voice (optional) | `text_to_speech` | Sarvam | `SARVAM_API_KEY`, `SARVAM_TERMS_VERIFIED=confirmed` |
+| Search in uploaded notes (optional) | `embeddings` | Gemini | `GEMINI_API_KEY`, `GEMINI_STUDENT_DATA=approved` |
+
+Set the confirmation only after you have checked the provider's data terms: student content is sent only to providers you confirmed. In production, the script also runs each new model's capability probe, because production routing trusts only verified capabilities.
+
+Check at any time (changes nothing; exit code 1 if a required feature has no model):
+
+```bash
+$C platform/tooling/setup-ai.ts --check        # in Docker
+npm run ai:check                               # on a development machine
+```
+
+The API also checks at startup and logs `AI feature not configured: students will see it fail`, naming the feature, for each one that has no model. After a deploy, look for that line: `docker compose -f deploy/docker-compose.yml logs api | grep "AI feature"`.
 
 ## 4. Moving an existing database
 
@@ -71,6 +94,8 @@ docker compose ... exec -T postgres pg_restore -U platform_owner -d ekbharat --n
 ```
 
 Use the same `PLATFORM_MASTER_KEY` (or the same KMS key) as the old installation, or the encrypted data cannot be read. `platform/tooling/backup/` has backup and restore scripts.
+
+A restored database keeps the old installation's AI routes, which belong to its environment. Restart the stack (`migrate` runs `setup-ai.ts`), then confirm with `setup-ai.ts --check` that every required feature says OK.
 
 ## 5. Updates
 

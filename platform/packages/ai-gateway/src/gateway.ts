@@ -632,6 +632,26 @@ export function createGateway(o: GatewayOptions) {
     return c ? { deploymentId: c.deployment.id, adapter: c.connection.adapter, modelId: c.deployment.model_id } : null
   }
 
+  /**
+   * For every registered task: would a call for this tenant find an eligible model right now? Same routing rules as a
+   * real call (route, environment, data policy, capabilities), no model call. Lets hosts and setup report a missing
+   * route at startup instead of a student meeting it as a failed feature.
+   */
+  async function coverage(tenantId: string): Promise<{ taskId: string; category: string; operation: string; ok: boolean; model: string | null; why: string | null }[]> {
+    const policy = await store.tenantPolicy(tenantId)
+    const out = []
+    for (const task of tasks.list()) {
+      const { eligible, rejected, route } = await resolveCandidates(routingCtx, task, tenantId, policy)
+      const c = eligible[0]
+      out.push({
+        taskId: task.id, category: task.category, operation: task.requires.operation, ok: !!c,
+        model: c ? `${c.connection.adapter}/${c.deployment.model_id}` : null,
+        why: c ? null : route ? rejected.map((r) => r.reasons.join('; ')).join(' | ') || 'no eligible candidate' : `no route for category:${task.category} in environment ${o.environment}`,
+      })
+    }
+    return out
+  }
+
   /** Speech-to-text with routing, retries, eligible-only fallback and metering (duration recorded as latency; no token usage). */
   async function transcribe(taskId: string, req: TranscribeRequest, ctx: CallContext): Promise<TranscribeResult & { route: RouteInfo }> {
     return withSpan(`ai.transcribe ${taskId}`, async () => {
@@ -724,7 +744,7 @@ export function createGateway(o: GatewayOptions) {
     }
   }
 
-  return { tasks, run, stream, embed, transcribe, synthesize, synthesizeStream, admin, store, currentRoute }
+  return { tasks, run, stream, embed, transcribe, synthesize, synthesizeStream, admin, store, currentRoute, coverage }
 }
 
 export type Gateway = ReturnType<typeof createGateway>

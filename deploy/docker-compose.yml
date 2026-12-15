@@ -45,7 +45,9 @@ services:
     <<: *node
     restart: "no"
     depends_on: { postgres: { condition: service_healthy } }
-    command: ["node", "platform/apps/api/src/cli.ts", "migrate"]
+    # migrations, then every AI feature's route (idempotent; adds only what is missing and prints what students can use).
+    # A missing AI route never blocks the site: it is reported here and again, loudly, in the api log at startup.
+    command: ["sh", "-c", "node platform/apps/api/src/cli.ts migrate && (node platform/tooling/setup-ai.ts || echo 'setup-ai: AI features incomplete, see above')"]
     networks: [backend]
 
   api:
